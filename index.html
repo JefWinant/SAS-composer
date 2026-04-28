@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Melody Recorder</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne+Mono&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0d0d0f;
+    --surface: #16161a;
+    --surface2: #1e1e24;
+    --accent: #e8ff47;
+    --accent2: #ff6b35;
+    --text: #f0f0e8;
+    --text-dim: #6b6b72;
+    --white-key: #f5f0e8;
+    --white-key-active: #e8ff47;
+    --black-key: #1a1a20;
+    --black-key-active: #e8ff47;
+    --border: #2a2a35;
+    --rec: #ff3b3b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--text);
+  }
+
+  h1 span {
+    color: var(--accent);
+  }
+
+  .subtitle {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* ── KEYBOARD ── */
+  .keyboard-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem 1.5rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .keyboard-label {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .keyboard {
+    position: relative;
+    display: flex;
+    height: 140px;
+    user-select: none;
+  }
+
+  .white-key {
+    position: relative;
+    flex: 1;
+    background: var(--white-key);
+    border: 1px solid #c8c0b0;
+    border-radius: 0 0 6px 6px;
+    cursor: pointer;
+    transition: background 0.05s, transform 0.05s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 8px;
+    gap: 2px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .white-key:first-child { border-radius: 4px 0 6px 6px; }
+  .white-key:last-child  { border-radius: 0 4px 6px 6px; }
+
+  .white-key.active,
+  .white-key:active {
+    background: var(--white-key-active);
+    transform: scaleY(0.97);
+    transform-origin: top center;
+  }
+
+  .key-note {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #888;
+    letter-spacing: 0;
+  }
+
+  .key-binding {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.6rem;
+    color: #bbb;
+    background: rgba(0,0,0,0.08);
+    border-radius: 3px;
+    padding: 1px 3px;
+  }
+
+  .white-key.active .key-note,
+  .white-key.active .key-binding,
+  .white-key:active .key-note,
+  .white-key:active .key-binding { color: #333; }
+
+  /* Black keys sit on top */
+  .black-keys-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 60%;
+    pointer-events: none;
+    display: flex;
+  }
+
+  .black-key-spacer { flex: 1; }
+
+  .black-key {
+    position: absolute;
+    width: 10%;
+    height: 100%;
+    background: var(--black-key);
+    border-radius: 0 0 5px 5px;
+    border: 1px solid #000;
+    cursor: pointer;
+    pointer-events: all;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 6px;
+    gap: 2px;
+    transition: background 0.05s, transform 0.05s;
+    z-index: 2;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .black-key.active,
+  .black-key:active {
+    background: var(--black-key-active);
+    transform: scaleY(0.96);
+    transform-origin: top center;
+  }
+
+  .black-key .key-note { color: #555; font-size: 0.5rem; }
+  .black-key .key-binding { color: #666; font-size: 0.5rem; background: rgba(255,255,255,0.07); }
+  .black-key.active .key-note,
+  .black-key.active .key-binding { color: #222; }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  #recordBtn {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.75rem 1.8rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--accent);
+    color: #0d0d0f;
+    box-shadow: 0 0 0 0 var(--accent);
+  }
+
+  #recordBtn.recording {
+    background: var(--rec);
+    color: #fff;
+    animation: pulse-shadow 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-shadow {
+    0%   { box-shadow: 0 0 0 0 rgba(255,59,59,0.5); }
+    70%  { box-shadow: 0 0 0 10px rgba(255,59,59,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,59,0); }
+  }
+
+  #recordBtn:hover { transform: translateY(-1px); }
+  #recordBtn:active { transform: translateY(0); }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+
+  .recording .dot {
+    animation: blink 0.7s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  .status-text {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── OUTPUT ── */
+  .output-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .output-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .output-label {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .copy-btn {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+    letter-spacing: 0.1em;
+  }
+
+  .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  #output {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.8rem;
+    line-height: 1.8;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    color: var(--text);
+    resize: vertical;
+    min-height: 120px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  #output:focus { border-color: var(--accent); }
+  #output::placeholder { color: var(--text-dim); }
+
+  /* ── LEGEND ── */
+  .legend {
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+    line-height: 1.8;
+  }
+
+  .legend kbd {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 0.65rem;
+    color: var(--text);
+    font-family: 'Syne Mono', monospace;
+  }
+
+  /* ── LAYOUT TOGGLE ── */
+  .layout-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: 'Syne Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .layout-toggle .lbl {
+    color: var(--text-dim);
+    transition: color 0.2s;
+    min-width: 3.5rem;
+  }
+
+  .layout-toggle .lbl.active { color: var(--accent); }
+
+  .toggle-track {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    flex-shrink: 0;
+  }
+
+  .toggle-track.on {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border-color: var(--accent);
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    background: var(--text-dim);
+    border-radius: 50%;
+    transition: transform 0.2s cubic-bezier(.4,0,.2,1), background 0.2s;
+  }
+
+  .toggle-track.on .toggle-thumb {
+    transform: translateX(18px);
+    background: var(--accent);
+  }
+
+  #layoutToggleInput { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div>
+      <h1>Melody<span>.</span></h1>
+      <div class="subtitle">Recorder — Web Audio API</div>
+    </div>
+  </header>
+
+  <div class="keyboard-wrapper">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+      <div class="keyboard-label">Keyboard — one octave (C4–B4)</div>
+      <div class="layout-toggle">
+        <span class="lbl active" id="lblQwerty">QWERTY</span>
+        <div class="toggle-track" id="toggleTrack" role="switch" aria-checked="false" tabindex="0">
+          <div class="toggle-thumb"></div>
+        </div>
+        <span class="lbl" id="lblAzerty">AZERTY</span>
+      </div>
+    </div>
+    <div class="keyboard" id="keyboard">
+      <!-- White keys rendered by JS -->
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="recordBtn">
+      <span class="dot"></span>
+      <span id="btnLabel">Record</span>
+    </button>
+    <div class="status-text" id="statusText">Press Record to start</div>
+  </div>
+
+  <div class="output-wrapper">
+    <div class="output-header">
+      <div class="output-label">Output — SAS call sound</div>
+      <button class="copy-btn" id="copyBtn">copy</button>
+    </div>
+    <textarea id="output" readonly placeholder="Play something and hit Stop…"></textarea>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+</div>
+
+<script>
+// ── NOTE DEFINITIONS ──────────────────────────────────────────────────────────
+// Each note has a binding per layout: { qwerty, azerty }
+// Belgian AZERTY: Q→A, Z→W, (no change for most others — but Q is on A position)
+// White: Q S D F G H J  |  Black: Z E — T Y U
+const NOTES = [
+  { name: 'C4',  freq: 261.63, type: 'white', bindings: { qwerty: 'A', azerty: 'Q' } },
+  { name: 'C#4', freq: 277.18, type: 'black', bindings: { qwerty: 'W', azerty: 'Z' } },
+  { name: 'D4',  freq: 293.66, type: 'white', bindings: { qwerty: 'S', azerty: 'S' } },
+  { name: 'D#4', freq: 311.13, type: 'black', bindings: { qwerty: 'E', azerty: 'E' } },
+  { name: 'E4',  freq: 329.63, type: 'white', bindings: { qwerty: 'D', azerty: 'D' } },
+  { name: 'F4',  freq: 349.23, type: 'white', bindings: { qwerty: 'F', azerty: 'F' } },
+  { name: 'F#4', freq: 369.99, type: 'black', bindings: { qwerty: 'T', azerty: 'T' } },
+  { name: 'G4',  freq: 392.00, type: 'white', bindings: { qwerty: 'G', azerty: 'G' } },
+  { name: 'G#4', freq: 415.30, type: 'black', bindings: { qwerty: 'Y', azerty: 'Y' } },
+  { name: 'A4',  freq: 440.00, type: 'white', bindings: { qwerty: 'H', azerty: 'H' } },
+  { name: 'A#4', freq: 466.16, type: 'black', bindings: { qwerty: 'U', azerty: 'U' } },
+  { name: 'B4',  freq: 493.88, type: 'white', bindings: { qwerty: 'J', azerty: 'J' } },
+];
+
+const WHITE = NOTES.filter(n => n.type === 'white');
+const BLACK = NOTES.filter(n => n.type === 'black');
+
+// Positions of black keys as fraction of total white-key width
+// Between which white keys (0-indexed):  C#=0-1, D#=1-2, F#=3-4, G#=4-5, A#=5-6
+const BLACK_POSITIONS = [
+  { note: 'C#4', after: 0 },
+  { note: 'D#4', after: 1 },
+  { note: 'F#4', after: 3 },
+  { note: 'G#4', after: 4 },
+  { note: 'A#4', after: 5 },
+];
+
+// ── BUILD KEYBOARD ────────────────────────────────────────────────────────────
+const keyboard = document.getElementById('keyboard');
+const whiteContainer = document.createElement('div');
+whiteContainer.style.cssText = 'display:flex;width:100%;height:100%;position:relative;';
+
+const whiteKeyEls = {};
+const blackKeyEls = {};
+
+// White keys
+WHITE.forEach((note, i) => {
+  const el = document.createElement('div');
+  el.className = 'white-key';
+  el.dataset.note = note.name;
+  el.innerHTML = `<span class="key-note">${note.name}</span><span class="key-binding">${note.bindings.qwerty}</span>`;
+  whiteContainer.appendChild(el);
+  whiteKeyEls[note.name] = el;
+});
+
+keyboard.appendChild(whiteContainer);
+
+// Black keys overlay
+const blackOverlay = document.createElement('div');
+blackOverlay.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:60%;pointer-events:none;';
+
+// We'll position them after layout — use requestAnimationFrame
+keyboard.style.position = 'relative';
+
+BLACK_POSITIONS.forEach(bp => {
+  const noteObj = NOTES.find(n => n.name === bp.note);
+  const el = document.createElement('div');
+  el.className = 'black-key';
+  el.dataset.note = noteObj.name;
+  el.innerHTML = `<span class="key-note">${noteObj.name}</span><span class="key-binding">${noteObj.bindings.qwerty}</span>`;
+  el.style.pointerEvents = 'all';
+  blackOverlay.appendChild(el);
+  blackKeyEls[noteObj.name] = el;
+});
+keyboard.appendChild(blackOverlay);
+
+function positionBlackKeys() {
+  const totalW = whiteContainer.offsetWidth;
+  const whiteW = totalW / WHITE.length;
+
+  BLACK_POSITIONS.forEach(bp => {
+    const el = blackKeyEls[bp.note];
+    // Center black key over the gap between white keys
+    const centerX = (bp.after + 1) * whiteW;
+    const bkW = whiteW * 0.65;
+    el.style.width = bkW + 'px';
+    el.style.left = (centerX - bkW / 2) + 'px';
+    el.style.position = 'absolute';
+    el.style.top = '0';
+    el.style.height = '100%';
+  });
+}
+
+window.addEventListener('resize', positionBlackKeys);
+requestAnimationFrame(positionBlackKeys);
+
+// ── AUDIO ENGINE ──────────────────────────────────────────────────────────────
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+const activeOscillators = {}; // noteName → { osc, gain }
+
+function startNote(noteName, freq) {
+  if (activeOscillators[noteName]) return;
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.4, ctx.currentTime + 0.01);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  activeOscillators[noteName] = { osc, gain };
+}
+
+function stopNote(noteName) {
+  const obj = activeOscillators[noteName];
+  if (!obj) return;
+  const ctx = getAudioCtx();
+  obj.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.08);
+  obj.osc.stop(ctx.currentTime + 0.09);
+  delete activeOscillators[noteName];
+}
+
+// ── RECORDING ────────────────────────────────────────────────────────────────
+let recording = false;
+let recordStart = null;
+// events: [{time, freq}] where freq=0 means silence (note off)
+let events = [];
+let activeNoteFreqs = {}; // noteName → freq (currently held)
+
+const recordBtn = document.getElementById('recordBtn');
+const btnLabel  = document.getElementById('btnLabel');
+const statusText = document.getElementById('statusText');
+const outputEl   = document.getElementById('output');
+
+recordBtn.addEventListener('click', () => {
+  if (!recording) {
+    startRecording();
+  } else {
+    stopRecording();
+  }
+});
+
+function startRecording() {
+  recording = true;
+  recordStart = performance.now();
+  events = [];
+  activeNoteFreqs = {};
+  recordBtn.classList.add('recording');
+  btnLabel.textContent = 'Stop';
+  statusText.textContent = 'Recording…';
+  outputEl.value = '';
+}
+
+function stopRecording() {
+  recording = false;
+
+  // Release any still-held notes
+  const now = performance.now() - recordStart;
+  for (const [name] of Object.entries(activeNoteFreqs)) {
+    events.push({ time: now, freq: 0, note: name });
+    stopNote(name);
+  }
+  activeNoteFreqs = {};
+
+  recordBtn.classList.remove('recording');
+  btnLabel.textContent = 'Record';
+  statusText.textContent = 'Done — see output below';
+
+  outputEl.value = buildOutput(events);
+}
+
+function recordNoteOn(noteName, freq) {
+  if (!recording) return;
+  const t = performance.now() - recordStart;
+  // if another note was playing alone, don't emit silence — just stack
+  events.push({ time: t, freq, name: noteName, type: 'on' });
+  activeNoteFreqs[noteName] = freq;
+}
+
+function recordNoteOff(noteName) {
+  if (!recording) return;
+  if (!activeNoteFreqs[noteName]) return;
+  const t = performance.now() - recordStart;
+  events.push({ time: t, freq: 0, name: noteName, type: 'off' });
+  delete activeNoteFreqs[noteName];
+}
+
+// ── OUTPUT BUILDER ────────────────────────────────────────────────────────────
+/*
+ Strategy:
+ - Build a timeline of "segments" by scanning events in order.
+ - At any moment we track what notes are held. The "current frequency" is
+   the last note pressed (simplification for melody), or 0 if none.
+ - We emit a segment whenever the sounding frequency changes.
+ - Trim leading/trailing silences.
+*/
+function buildOutput(evts) {
+  if (!evts.length) return '';
+
+  // Sort by time just in case
+  const sorted = [...evts].sort((a, b) => a.time - b.time);
+
+  // Walk through events, tracking the set of held notes
+  const held = new Set();  // note names currently pressed
+  const segments = [];     // {freq, start, end}
+
+  let currentFreq = 0;
+  let segStart = 0;
+
+  function getFreq() {
+    if (held.size === 0) return 0;
+    // Use the most recently added note's freq
+    const name = [...held].at(-1);
+    return NOTES.find(n => n.name === name)?.freq ?? 0;
+  }
+
+  for (const ev of sorted) {
+    const newFreqBefore = getFreq();
+    if (ev.type === 'on')  held.add(ev.name);
+    if (ev.type === 'off') held.delete(ev.name);
+    const newFreq = getFreq();
+
+    if (newFreq !== newFreqBefore) {
+      // Emit segment from segStart → ev.time
+      if (ev.time > segStart) {
+        segments.push({ freq: newFreqBefore, start: segStart, end: ev.time });
+      }
+      segStart = ev.time;
+    }
+  }
+
+  // Trim leading silences
+  let i = 0;
+  while (i < segments.length && segments[i].freq === 0) i++;
+  // Trim trailing silences
+  let j = segments.length - 1;
+  while (j >= 0 && segments[j].freq === 0) j--;
+
+  if (i > j) return '';
+
+  const trimmed = segments.slice(i, j + 1);
+
+  const lines = trimmed
+    .map(s => `   call sound(${Math.round(s.freq)}, ${Math.round(s.end - s.start)});`)
+    .join('\n');
+  return `data _null_;\n${lines}\nrun;`;
+}
+
+// ── KEY INTERACTION ───────────────────────────────────────────────────────────
+function activateKey(noteName) {
+  const note = NOTES.find(n => n.name === noteName);
+  if (!note) return;
+  const el = whiteKeyEls[noteName] || blackKeyEls[noteName];
+  if (el) el.classList.add('active');
+  startNote(noteName, note.freq);
+  recordNoteOn(noteName, note.freq);
+}
+
+function deactivateKey(noteName) {
+  const el = whiteKeyEls[noteName] || blackKeyEls[noteName];
+  if (el) el.classList.remove('active');
+  stopNote(noteName);
+  recordNoteOff(noteName);
+}
+
+// Mouse / Touch on keys
+function addKeyListeners(el, noteName) {
+  el.addEventListener('mousedown', e => { e.preventDefault(); activateKey(noteName); });
+  el.addEventListener('mouseenter', e => { if (e.buttons === 1) activateKey(noteName); });
+  el.addEventListener('mouseleave', () => deactivateKey(noteName));
+  el.addEventListener('mouseup', () => deactivateKey(noteName));
+
+  el.addEventListener('touchstart', e => { e.preventDefault(); activateKey(noteName); }, { passive: false });
+  el.addEventListener('touchend',   e => { e.preventDefault(); deactivateKey(noteName); }, { passive: false });
+  el.addEventListener('touchcancel',() => deactivateKey(noteName));
+}
+
+NOTES.forEach(note => {
+  const el = note.type === 'white' ? whiteKeyEls[note.name] : blackKeyEls[note.name];
+  if (el) addKeyListeners(el, note.name);
+});
+
+// ── LAYOUT TOGGLE ─────────────────────────────────────────────────────────────
+let layout = 'qwerty'; // 'qwerty' | 'azerty'
+
+function buildBindingMap() {
+  const map = {};
+  NOTES.forEach(n => {
+    const key = n.bindings[layout].toLowerCase();
+    map[key] = n.name;
+  });
+  return map;
+}
+
+let bindingMap = buildBindingMap();
+
+function updateKeyLabels() {
+  NOTES.forEach(n => {
+    const el = whiteKeyEls[n.name] || blackKeyEls[n.name];
+    if (!el) return;
+    const span = el.querySelector('.key-binding');
+    if (span) span.textContent = n.bindings[layout];
+  });
+}
+
+function updateLegend() {
+  const w = NOTES.filter(n => n.type === 'white').map(n => `<kbd>${n.bindings[layout]}</kbd>`).join(' ');
+  const b = NOTES.filter(n => n.type === 'black');
+  // insert gap between D# and F#
+  const bLabels = b.map((n, i) => (i === 2 ? `&nbsp;&nbsp;${`<kbd>${n.bindings[layout]}</kbd>`}` : `<kbd>${n.bindings[layout]}</kbd>`)).join(' ');
+  document.getElementById('legend').innerHTML =
+    `White keys: ${w} &nbsp;|&nbsp; Black keys: ${bLabels}<br>(C D E F G A B &nbsp;|&nbsp; C# D# — F# G# A#)`;
+}
+
+const toggleTrack = document.getElementById('toggleTrack');
+const lblQwerty   = document.getElementById('lblQwerty');
+const lblAzerty   = document.getElementById('lblAzerty');
+
+function setLayout(newLayout) {
+  // release any held keys before switching
+  [...heldKeys].forEach(n => deactivateKey(n));
+  heldKeys.clear();
+
+  layout = newLayout;
+  bindingMap = buildBindingMap();
+  updateKeyLabels();
+  updateLegend();
+
+  const isAzerty = layout === 'azerty';
+  toggleTrack.classList.toggle('on', isAzerty);
+  toggleTrack.setAttribute('aria-checked', isAzerty);
+  lblQwerty.classList.toggle('active', !isAzerty);
+  lblAzerty.classList.toggle('active', isAzerty);
+}
+
+toggleTrack.addEventListener('click', () => {
+  setLayout(layout === 'qwerty' ? 'azerty' : 'qwerty');
+});
+toggleTrack.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setLayout(layout === 'qwerty' ? 'azerty' : 'qwerty'); }
+});
+
+// Init legend
+updateLegend();
+
+// Keyboard bindings
+const heldKeys = new Set();
+
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  const noteName = bindingMap[e.key.toLowerCase()];
+  if (noteName && !heldKeys.has(noteName)) {
+    heldKeys.add(noteName);
+    activateKey(noteName);
+  }
+});
+
+document.addEventListener('keyup', e => {
+  const noteName = bindingMap[e.key.toLowerCase()];
+  if (noteName) {
+    heldKeys.delete(noteName);
+    deactivateKey(noteName);
+  }
+});
+
+// Global mouseup to release stuck keys
+document.addEventListener('mouseup', () => {
+  NOTES.forEach(n => deactivateKey(n.name));
+});
+
+// ── COPY BUTTON ───────────────────────────────────────────────────────────────
+document.getElementById('copyBtn').addEventListener('click', () => {
+  if (!outputEl.value) return;
+  navigator.clipboard.writeText(outputEl.value).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = 'copied!';
+    setTimeout(() => btn.textContent = 'copy', 1500);
+  });
+});
+</script>
+</body>
+</html>
