@@ -694,7 +694,11 @@ function buildOutput(evts) {
   const trimmed = segments.slice(i, j + 1);
 
   const lines = trimmed
-    .map(s => `   call sound(${Math.round(s.freq)}, ${Math.round(s.end - s.start)});`)
+    .map(s => {
+      const freq = Math.round(s.freq);
+      const dur  = Math.round((s.end - s.start) / (freq === 0 ? 4 : 1));
+      return `   call sound(${freq}, ${dur});`;
+    })
     .join('\n');
   return `data _null_;\n${lines}\nrun;`;
 }
